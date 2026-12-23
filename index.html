@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SeatView</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Ticket booking demo for cinemas, theatres and concert halls. Pick a sample show, tap a seat on the map and see a 3D view from that seat to the screen or stage, then reserve. Dark, animated booking website.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Sora:wght@500;700&display=swap">
+<style>
+/* layout: hero, show picker, 3D view beside seat map, summary, venue pitch */
+:root{color-scheme:dark;--bg:#0c0e1a;--panel:#151829;--line:#2b2f49;--fg:#eef0fb;--mute:#9ea3c4;--amber:#ffb547;--teal:#4fd6c4;--display:'Sora',system-ui,sans-serif;--body:'Inter',system-ui,sans-serif}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--fg);font:15px/1.6 var(--body)}
+.wrap{max-width:1100px;margin:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--display);line-height:1.15;margin:0;text-wrap:balance}
+nav{display:flex;justify-content:space-between;align-items:center;padding-block:18px}
+.logo{font:700 20px var(--display)}.logo b{color:var(--amber)}
+a{color:var(--fg)}
+.hero{padding-block:48px 56px;background:radial-gradient(60% 90% at 50% 0,#2a2f5c 0,transparent 70%);text-align:center}
+h1{font-size:clamp(34px,7vw,64px);animation:rise .8s ease both}
+.hero p{color:var(--mute);max-width:52ch;margin:16px auto 26px;animation:rise .8s .12s ease both}
+.btn{display:inline-block;border:0;border-radius:99px;background:var(--amber);color:#1a1204;font:600 15px var(--body);padding:12px 24px;text-decoration:none;cursor:pointer;transition:transform .25s,box-shadow .25s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 10px 30px #ffb54755}
+.btn:disabled{opacity:.4;cursor:default;transform:none;box-shadow:none}
+@keyframes rise{from{transform:translateY(22px);opacity:.2}}
+section{padding-block:36px}
+h2{font-size:clamp(22px,4vw,30px);margin-bottom:18px}
+.shows{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.show{text-align:left;font:inherit;color:inherit;cursor:pointer;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:0;overflow:hidden;transition:transform .35s,border-color .35s}
+.show:hover{transform:translateY(-5px)}.show[aria-pressed=true]{border-color:var(--amber)}
+.art{height:110px}.show div+div{padding:14px}.show small{color:var(--mute);display:block}.show strong{font:700 17px var(--display)}
+.booking{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;align-items:start}
+.booking>*{min-width:0}
+@media(max-width:820px){.booking{grid-template-columns:1fr}}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
+#view{position:relative;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:#05060c;touch-action:none;cursor:grab}
+#view canvas{display:block;width:100%;height:100%}
+#tag{position:absolute;left:10px;top:10px;background:#000a;padding:4px 10px;border-radius:99px;font-size:13px;pointer-events:none}
+.row{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;color:var(--mute);font-size:13px}
+.screen{text-align:center;font-size:12px;color:var(--mute);border-top:3px solid var(--teal);border-radius:50%/14px 14px 0 0;padding-top:6px;margin-bottom:12px}
+#map{display:grid;grid-template-columns:14px repeat(4,1fr) 8px repeat(6,1fr) 8px repeat(4,1fr);gap:3px;align-items:center;font-size:11px;color:var(--mute)}
+.seat{aspect-ratio:1;border:0;padding:0;border-radius:5px 5px 2px 2px;background:#4b5180;cursor:pointer;transition:transform .2s,background .25s}
+.seat.p{background:#2f8f86}.seat.v{background:#8a5fc0}
+.seat:hover{transform:scale(1.25)}
+.seat[aria-pressed=true]{background:var(--amber)}
+.seat:disabled{background:#262a3f;cursor:not-allowed;transform:none}
+.key{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mute);margin-top:12px}
+.key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+#sum{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:18px}
+#done{color:var(--teal);margin-top:10px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:22px}.cols p{color:var(--mute);margin:8px 0 0}
+footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line);padding-block:20px}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+button{-webkit-appearance:none;appearance:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.mapscroll{overflow-x:auto;-webkit-overflow-scrolling:touch;padding-block:4px}
+@media(max-width:820px){
+ .booking{display:block}
+ .booking>.box{padding:10px}
+ .booking>.box:first-child{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;margin-bottom:12px}
+ #map,.screen{min-width:480px}
+ #map{gap:4px}
+ .seat:hover{transform:none}
+ #go{width:100%;min-height:48px}
+ .hero{padding-block:28px 36px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+<style>body{margin:0}@supports not (aspect-ratio:1){#view{height:65vw;max-height:420px}.seat{height:24px}}</style>
+</head>
+<body>
+<div class="wrap">
+<nav><span class="logo">Seat<b>View</b></span><a href="#venues">For venues</a></nav>
+<header class="hero"><h1>See the view before you book the seat</h1><p>Choose any seat in the house and look at the screen or stage from exactly there, in 3D.</p><a class="btn" href="#book">Try the seat view</a></header>
+<section id="book"><h2>Pick a show</h2><div class="shows" id="shows"></div></section>
+<section><h2>Choose your seats</h2>
+<div class="booking">
+<div class="box"><div id="view"><span id="tag"></span></div><div class="row"><span>Drag to look around · swipe the seat map sideways</span><span id="stats"></span></div></div>
+<div class="box"><div class="mapscroll" id="scroller"><div class="screen" id="front">SCREEN</div><div id="map"></div></div><div class="key" id="key"></div></div>
+</div>
+<div class="box" id="sum"><div><strong id="picked">No seats selected</strong><div id="total" style="color:var(--mute)">Tap up to 6 seats</div></div><button class="btn" id="go" disabled>Reserve seats</button></div>
+<div id="done" role="status"></div></section>
+<section id="venues"><h2>For theatres and venues</h2><div class="cols">
+<div><h3>Your own hall</h3><p>Each venue's rows, rake and stage can be modelled, so the preview matches the room.</p></div>
+<div><h3>Fewer surprises</h3><p>Guests see the angle and distance before paying, and pick with confidence.</p></div>
+<div><h3>Any kind of event</h3><p>Films, plays, concerts and talks can share one booking flow.</p></div></div></section>
+<footer>SeatView is a demo. Shows, prices and seat availability are samples, and no payment is taken.</footer>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const SHOWS=[
+{t:'The Last Orbit',k:'Cinema · 7:30 PM',type:'screen',c:['#123a6b','#e8794a'],base:220},
+{t:'A Monsoon Letter',k:'Theatre · 6:00 PM',type:'stage',c:['#5a1832','#e0a54a'],base:450},
+{t:'Neon Ragas',k:'Concert · 8:15 PM',type:'concert',c:['#2a1763','#2fd0c0'],base:700}];
+const ROWS='ABCDEFGHIJ',COLS=14;
+let show=0,sel=new Set(),focus='E7';
+const taken=Array.from({length:3},(_,s)=>{const t=new Set();for(let r=0;r<10;r++)for(let c=1;c<=COLS;c++)if((r*7+c*11+s*5)%9<2)t.add(ROWS[r]+c);t.delete('E7');return t});
+const tier=r=>r<3?['',0,'Front']:r<7?['p',120,'Prime']:['v',260,'Recliner'];
+const price=id=>SHOWS[show].base+tier(ROWS.indexOf(id[0]))[1];
+const pos=id=>{const r=ROWS.indexOf(id[0]),c=+id.slice(1);return{x:(c-7.5)*.85+(c>10?.7:c<5?-.7:0),y:r*.36,z:7+r*1.25}};
+const inr=n=>'₹'+n.toLocaleString('en-IN');
+
+let R,scene,cam,front,yaw=0,pitch=0,goal;
+function init3d(){
+ R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));$('view').appendChild(R.domElement);
+ scene=new THREE.Scene();scene.background=new THREE.Color(0x05060c);scene.fog=new THREE.Fog(0x05060c,22,48);
+ cam=new THREE.PerspectiveCamera(68,4/3,.1,100);
+ scene.add(new THREE.HemisphereLight(0x8890c8,0x1a0d14,.75));
+ const glow=new THREE.PointLight(0xaab8ff,.8,30);glow.position.set(0,5,3);scene.add(glow);
+ const M=c=>new THREE.MeshLambertMaterial({color:c});
+ const box=(w,h,d,m,x,y,z,p=scene)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);p.add(o);return o};
+ const red=M(0x8c2740),dark=M(0x1c1a28),wall=M(0x17162a),led=new THREE.MeshBasicMaterial({color:0xffb547});
+ box(22,.2,8,dark,0,-.6,2);
+ for(let r=0;r<10;r++){const y=r*.36,z=7+r*1.25;box(16,.6,1.25,dark,0,y-.3,z);
+  [-4.55,4.55].forEach(x=>box(.08,.03,.08,led,x,y+.02,z-.5));
+  for(let c=1;c<=COLS;c++){const p=pos(ROWS[r]+c);box(.68,.14,.6,red,p.x,p.y+.45,p.z);box(.68,.7,.14,red,p.x,p.y+.72,p.z+.34);box(.08,.2,.6,dark,p.x+.39,p.y+.62,p.z)}}
+ [-9,9].forEach(x=>{box(.3,12,26,wall,x,5,10);for(let z=4;z<20;z+=4)box(.05,.9,.2,led,x-Math.sign(x)*.18,4.2,z)});
+ box(19,12,.3,wall,0,5,-1.2);
+ front=new THREE.Group();scene.add(front);front.box=box;front.M=M;
+}
+function art(){
+ const S=SHOWS[show],c=document.createElement('canvas');c.width=1024;c.height=440;const g=c.getContext('2d');
+ const gr=g.createLinearGradient(0,0,0,440);gr.addColorStop(0,S.c[0]);gr.addColorStop(1,S.c[1]);g.fillStyle=gr;g.fillRect(0,0,1024,440);
+ g.fillStyle='#ffffff22';for(let i=0;i<5;i++){g.beginPath();g.arc(512,470,100+i*80,0,7);g.fill()}
+ g.fillStyle='#fff';g.textAlign='center';g.font='bold 80px sans-serif';g.fillText(S.t,512,200);
+ return new THREE.CanvasTexture(c)}
+function buildFront(){
+ if(!R)return;front.clear();const S=SHOWS[show],{box,M}=front;
+ const pic=(w,h,y,z)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:art(),fog:false}));m.position.set(0,y,z);front.add(m)};
+ if(S.type==='screen'){pic(13,5.6,4.3,0);return}
+ pic(12,5.2,4.6,-.9);box(14,1.2,3.6,M(0x5b3a26),0,.1,.9,front);
+ [-7,7].forEach(x=>{for(let i=0;i<4;i++)box(.45,7,.45,M(i%2?0x7a1530:0x5e0f25),x+(i-1.5)*.42,4,2,front)});
+ (S.type==='stage'?[-2.5,.4,2.8]:[-3.6,-1.2,1.2,3.6]).forEach((x,i)=>{
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(.2,.38,1.3,12),M([0xffb547,0x4fd6c4,0xe86a8a,0x9b8cff][i]));body.position.set(x,1.35,1.4);front.add(body);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.23,16,12),M(0xc99575));head.position.set(x,2.25,1.4);front.add(head);
+  if(S.type==='concert')box(.9,.8,.6,M(0x111118),x+.8,1.1,1,front)});
+}
+function look(id){
+ focus=id;const p=pos(id),r=ROWS.indexOf(id[0]);
+ goal=new THREE.Vector3(p.x,p.y+1.45,p.z-.05);yaw=pitch=0;
+ const d=Math.hypot(p.x,p.z),a=Math.round(Math.abs(Math.atan2(p.x,p.z))*180/Math.PI);
+ $('tag').textContent='View from seat '+id+' · '+tier(r)[2];
+ $('stats').textContent='About '+Math.round(d)+' m away · '+a+'° off centre';
+}
+function loop(){
+ requestAnimationFrame(loop);const w=$('view').clientWidth,h=$('view').clientHeight;
+ if(R.domElement.width!==Math.floor(w*R.getPixelRatio())){R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+ cam.position.lerp(goal,matchMedia('(prefers-reduced-motion:reduce)').matches?1:.07);
+ const base=new THREE.Vector3(0,3.6,0).sub(cam.position);
+ const ay=Math.atan2(base.x,-base.z)+yaw,ap=Math.atan2(base.y,Math.hypot(base.x,base.z))+pitch;
+ cam.lookAt(cam.position.x+Math.sin(ay)*Math.cos(ap),cam.position.y+Math.sin(ap),cam.position.z-Math.cos(ay)*Math.cos(ap));
+ R.render(scene,cam)}
+let last;const v=$('view');
+v.onpointerdown=e=>{last=[e.clientX,e.clientY];v.setPointerCapture(e.pointerId)};
+v.onpointerup=v.onpointercancel=()=>last=null;
+v.onpointermove=e=>{if(!last)return;yaw=Math.max(-1.6,Math.min(1.6,yaw-(e.clientX-last[0])*.005));pitch=Math.max(-.7,Math.min(.7,pitch+(e.clientY-last[1])*.004));last=[e.clientX,e.clientY]};
+
+function summary(){
+ const a=[...sel];
+ $('picked').textContent=a.length?'Seats '+a.join(', '):'No seats selected';
+ $('total').textContent=a.length?SHOWS[show].t+' · '+inr(a.reduce((n,i)=>n+price(i),0)):'Tap up to 6 seats';
+ $('go').disabled=!a.length}
+function drawMap(){
+ const m=$('map');m.innerHTML='';
+ [...ROWS].forEach((row,r)=>{m.append(Object.assign(document.createElement('span'),{textContent:row}));
+  for(let c=1;c<=COLS;c++){const id=row+c,b=document.createElement('button');b.className='seat '+tier(r)[0];
+   b.disabled=taken[show].has(id);b.setAttribute('aria-label','Seat '+id+', '+inr(price(id)));b.setAttribute('aria-pressed',sel.has(id));
+   b.onclick=()=>{if(sel.has(id))sel.delete(id);else if(sel.size<6)sel.add(id);b.setAttribute('aria-pressed',sel.has(id));$('done').textContent='';if(R)look(id);summary()};
+   m.append(b);if(c===4||c===10)m.append(document.createElement('span'))}});
+ $('key').innerHTML=[['#4b5180','Front',0],['#2f8f86','Prime',120],['#8a5fc0','Recliner',260]].map(k=>`<span><i style="background:${k[0]}"></i>${k[1]} ${inr(SHOWS[show].base+k[2])}</span>`).join('')+'<span><i style="background:var(--amber)"></i>Yours</span><span><i style="background:#262a3f"></i>Booked</span>'}
+function pick(i){show=i;sel.clear();$('done').textContent='';
+ [...$('shows').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+ $('front').textContent=SHOWS[i].type==='screen'?'SCREEN':'STAGE';
+ drawMap();const sc=$('scroller');sc.scrollLeft=(sc.scrollWidth-sc.clientWidth)/2;summary();buildFront();if(R)look('E7')}
+SHOWS.forEach((s,i)=>{const b=document.createElement('button');b.className='show';
+ b.innerHTML=`<div class="art" style="background:linear-gradient(150deg,${s.c[0]},${s.c[1]})"></div><div><strong>${s.t}</strong><small>${s.k} · from ${inr(s.base)}</small></div>`;
+ b.onclick=()=>pick(i);$('shows').append(b)});
+$('go').onclick=()=>{const a=[...sel];a.forEach(i=>taken[show].add(i));sel.clear();drawMap();summary();$('done').textContent='Demo reservation made for '+a.join(', ')+'. No payment was taken.'};
+try{init3d()}catch(e){R=null;$('tag').textContent='3D view is unavailable on this device'}
+pick(0);
+if(R){cam.position.copy(goal);loop()}
+</script>
+</body>
+</html>
